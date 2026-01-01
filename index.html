@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Celebración Año Nuevo 2026</title>
+    <!-- MediaPipe Hands -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Montserrat:wght@800&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050505;
+            font-family: 'Montserrat', sans-serif;
+        }
+
+        #partyCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            transform: scaleX(-1); /* Efecto espejo */
+        }
+
+        #videoInput { display: none; }
+
+        /* Interfaz */
+        #uiLayer {
+            position: absolute;
+            z-index: 10;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(10, 5, 20, 0.9);
+            transition: opacity 0.8s ease;
+            text-align: center;
+        }
+
+        .title-glow {
+            font-family: 'Great Vibes', cursive;
+            color: #fff;
+            text-shadow: 0 0 10px #ff00de, 0 0 20px #ff00de, 0 0 40px #ff00de;
+        }
+
+        .btn-party {
+            background: linear-gradient(45deg, #ff00de, #00ffe7);
+            border: none;
+            padding: 15px 50px;
+            font-size: 1.2rem;
+            color: white;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(255, 0, 222, 0.5);
+            transition: transform 0.2s, box-shadow 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .btn-party:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 40px rgba(0, 255, 231, 0.7);
+        }
+
+        .loader {
+            width: 50px;
+            height: 50px;
+            border: 5px solid rgba(255,255,255,0.1);
+            border-top: 5px solid #00ffe7;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            display: none;
+            margin-bottom: 20px;
+        }
+
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        
+        .gesture-hint {
+            margin-top: 10px;
+            padding: 10px 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            font-size: 0.9rem;
+            color: #ddd;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- UI -->
+    <div id="uiLayer">
+        <h1 class="text-6xl md:text-8xl mb-4 title-glow">¡Feliz 2026!</h1>
+        
+        <div class="flex gap-4 mb-8">
+            <div class="gesture-hint">
+                <div class="text-amber-400 font-bold">BENGALA</div>
+                Levanta solo el dedo índice
+            </div>
+            <div class="gesture-hint">
+                <div class="text-cyan-400 font-bold">FUEGOS ARTIFICIALES</div>
+                Abre la mano completa (Saluda)
+            </div>
+        </div>
+        
+        <div class="loader" id="loader"></div>
+        <button id="startBtn" class="btn-party">Empezar la Fiesta</button>
+    </div>
+
+    <video id="videoInput" playsinline></video>
+    <canvas id="partyCanvas"></canvas>
+
+    <script>
+        const videoElement = document.getElementById('videoInput');
+        const canvasElement = document.getElementById('partyCanvas');
+        const ctx = canvasElement.getContext('2d');
+        const uiLayer = document.getElementById('uiLayer');
+        const startBtn = document.getElementById('startBtn');
+        const loader = document.getElementById('loader');
+
+        let fireworks = [];
+        let sparks = [];
+        let textScale = 1;
+        let textScaleDir = 0.005;
+
+        // Ajustar canvas
+        function resize() {
+            canvasElement.width = window.innerWidth;
+            canvasElement.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // --- BENGALA (SPARKLER) ---
+        class Spark {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 3;
+                this.vy = (Math.random() - 0.5) * 3 + 2; // Gravedad inicial fuerte
+                this.life = 1.0;
+                this.decay = Math.random() * 0.04 + 0.02;
+                // Color dorado/blanco chispeante
+                this.color = Math.random() > 0.3 ? `hsl(45, 100%, ${50 + Math.random()*50}%)` : '#fff';
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= this.decay;
+            }
+            draw(ctx) {
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        // --- SISTEMA DE FUEGOS ARTIFICIALES MEJORADO ---
+        class FireworkParticle {
+            constructor(x, y, hue) {
+                this.x = x;
+                this.y = y;
+                // Historial de coordenadas para crear estela (Trail)
+                this.coordinates = [];
+                this.coordinateCount = 6;
+                while (this.coordinateCount--) {
+                    this.coordinates.push([this.x, this.y]);
+                }
+                
+                // Explosión esférica
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 12 + 2; // Rango amplio de velocidad para profundidad
+                
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                
+                this.friction = 0.96; // Resistencia al aire
+                this.gravity = 0.2;   // Caída realista
+                
+                this.hue = Math.random() * 40 + hue; // Variación tonal
+                this.brightness = Math.random() * 40 + 50; // Brillo variable
+                this.alpha = 1;
+                this.decay = Math.random() * 0.015 + 0.005; // Desvanecimiento lento
+            }
+
+            update() {
+                // Actualizar estela
+                this.coordinates.pop();
+                this.coordinates.unshift([this.x, this.y]);
+                
+                // Física
+                this.vx *= this.friction;
+                this.vy *= this.friction;
+                this.vy += this.gravity;
+                
+                this.x += this.vx;
+                this.y += this.vy;
+                this.alpha -= this.decay;
+            }
+
+            draw(ctx) {
+                ctx.beginPath();
+                // Dibujar línea desde la última posición conocida
+                ctx.moveTo(this.coordinates[this.coordinates.length - 1][0], this.coordinates[this.coordinates.length - 1][1]);
+                ctx.lineTo(this.x, this.y);
+                
+                ctx.strokeStyle = `hsla(${this.hue}, 100%, ${this.brightness}%, ${this.alpha})`;
+                ctx.lineWidth = 3; // Estela gruesa
+                ctx.lineCap = 'round';
+                ctx.stroke();
+            }
+        }
+
+        class Firework {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.sx = x;
+                this.sy = y;
+                this.exploded = false;
+                this.particles = [];
+                
+                // Color base aleatorio para este cohete
+                this.hue = Math.random() * 360;
+                
+                // Lanzamiento hacia arriba con ligera variación lateral
+                this.vx = (Math.random() - 0.5) * 4;
+                this.vy = -18 - Math.random() * 6; // Alta velocidad inicial
+                this.gravity = 0.35;
+                
+                // Estela del cohete
+                this.coordinates = [];
+                this.coordinateCount = 4;
+                while(this.coordinateCount--) {
+                    this.coordinates.push([this.x, this.y]);
+                }
+            }
+
+            update() {
+                if (!this.exploded) {
+                    this.coordinates.pop();
+                    this.coordinates.unshift([this.x, this.y]);
+                    
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    this.vy += this.gravity; // Gravedad afecta la subida
+
+                    // Detonar cuando empieza a frenar (cerca del apogeo)
+                    if (this.vy >= -4) {
+                        this.explode();
+                    }
+                } else {
+                    for (let i = this.particles.length - 1; i >= 0; i--) {
+                        this.particles[i].update();
+                        if (this.particles[i].alpha <= 0) this.particles.splice(i, 1);
+                    }
+                }
+            }
+
+            explode() {
+                this.exploded = true;
+                // Generar explosión masiva
+                const particleCount = 100;
+                for (let i = 0; i < particleCount; i++) {
+                    this.particles.push(new FireworkParticle(this.x, this.y, this.hue));
+                }
+                
+                // Flash blanco sutil al explotar
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.fillStyle = `hsla(${this.hue}, 100%, 80%, 0.3)`;
+                ctx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+                ctx.restore();
+            }
+
+            draw(ctx) {
+                if (!this.exploded) {
+                    // Dibujar cohete subiendo
+                    ctx.beginPath();
+                    ctx.moveTo(this.coordinates[this.coordinates.length - 1][0], this.coordinates[this.coordinates.length - 1][1]);
+                    ctx.lineTo(this.x, this.y);
+                    ctx.strokeStyle = `hsl(${this.hue}, 100%, 70%)`;
+                    ctx.lineWidth = 4;
+                    ctx.stroke();
+                    
+                    // Cabeza brillante
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, 3, 0, Math.PI*2);
+                    ctx.fillStyle = '#fff';
+                    ctx.fill();
+                } else {
+                    // Dibujar partículas usando 'lighter' para efecto neón brillante
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    this.particles.forEach(p => p.draw(ctx));
+                    ctx.restore();
+                }
+            }
+        }
+
+        // --- MEDIAPIPE ---
+        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+        hands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.7
+        });
+
+        let fireworkCooldown = { left: 0, right: 0 };
+
+        hands.onResults(onResults);
+
+        function onResults(results) {
+            // Fondo oscuro para resaltar luces
+            ctx.save();
+            ctx.filter = 'brightness(0.4) contrast(1.2)';
+            ctx.drawImage(videoElement, 0, 0, canvasElement.width, canvasElement.height);
+            ctx.restore();
+
+            drawFloatingText();
+
+            if (results.multiHandLandmarks) {
+                for (const landmarks of results.multiHandLandmarks) {
+                    const idxTip = landmarks[8];
+                    const wrist = landmarks[0];
+                    const x = idxTip.x * canvasElement.width;
+                    const y = idxTip.y * canvasElement.height;
+                    const wx = wrist.x * canvasElement.width;
+
+                    const isIndexUp = landmarks[8].y < landmarks[6].y;
+                    const isMiddleUp = landmarks[12].y < landmarks[10].y;
+                    const isRingUp = landmarks[16].y < landmarks[14].y;
+                    const isPinkyUp = landmarks[20].y < landmarks[18].y;
+
+                    // BENGALA: Índice arriba, otros abajo (más o menos)
+                    if (isIndexUp && (!isRingUp || !isPinkyUp)) {
+                        for(let i=0; i<3; i++) sparks.push(new Spark(x, y));
+                        
+                        // Brillo intenso en el dedo
+                        ctx.shadowBlur = 30;
+                        ctx.shadowColor = '#ffe0a0';
+                        ctx.fillStyle = '#fff';
+                        ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI*2); ctx.fill();
+                        ctx.shadowBlur = 0;
+                    }
+
+                    // FUEGOS ARTIFICIALES: Mano abierta (todos arriba)
+                    let handId = wx < canvasElement.width/2 ? 'left' : 'right';
+                    
+                    if (fireworkCooldown[handId] <= 0 && isIndexUp && isMiddleUp && isRingUp && isPinkyUp) {
+                        const palmX = landmarks[9].x * canvasElement.width;
+                        const palmY = landmarks[9].y * canvasElement.height;
+                        
+                        fireworks.push(new Firework(palmX, palmY));
+                        fireworkCooldown[handId] = 30; // Cooldown
+                    }
+                }
+            }
+
+            if(fireworkCooldown.left > 0) fireworkCooldown.left--;
+            if(fireworkCooldown.right > 0) fireworkCooldown.right--;
+
+            // Dibujar todo
+            for (let i = sparks.length - 1; i >= 0; i--) {
+                sparks[i].update();
+                sparks[i].draw(ctx);
+                if (sparks[i].life <= 0) sparks.splice(i, 1);
+            }
+
+            for (let i = fireworks.length - 1; i >= 0; i--) {
+                fireworks[i].update();
+                fireworks[i].draw(ctx);
+                if (fireworks[i].exploded && fireworks[i].particles.length === 0) {
+                    fireworks.splice(i, 1);
+                } else if (fireworks[i].y > canvasElement.height + 200) {
+                    fireworks.splice(i, 1);
+                }
+            }
+        }
+
+        function drawFloatingText() {
+            textScale += textScaleDir;
+            if (textScale > 1.05 || textScale < 0.95) textScaleDir *= -1;
+
+            ctx.save();
+            ctx.translate(canvasElement.width / 2, 80);
+            ctx.scale(textScale, textScale);
+            
+            ctx.font = 'bold 80px "Montserrat", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = 'white';
+            ctx.shadowColor = '#00ffe7';
+            ctx.shadowBlur = 25;
+            
+            ctx.scale(-1, 1); 
+            ctx.fillText("2026", 0, 0);
+            
+            ctx.font = '30px "Great Vibes", cursive';
+            ctx.shadowColor = '#ff00de';
+            ctx.fillText("¡Feliz Año Nuevo!", 0, 50);
+            
+            ctx.restore();
+        }
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({image: videoElement}); },
+            width: 1280, height: 720
+        });
+
+        startBtn.addEventListener('click', () => {
+            startBtn.style.display = 'none';
+            loader.style.display = 'block';
+            camera.start().then(() => {
+                uiLayer.style.opacity = '0';
+                setTimeout(() => uiLayer.style.display = 'none', 800);
+            }).catch(err => {
+                console.error(err);
+                alert("Error al acceder a la cámara.");
+                startBtn.style.display = 'block';
+                loader.style.display = 'none';
+            });
+        });
+
+    </script>
+</body>
+</html>
